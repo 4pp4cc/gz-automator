@@ -1,0 +1,61 @@
+{
+  "dark_mode": true,
+  "slots": {
+    "1": {
+      "alias": "",
+      "actions": [],
+      "checked": false
+    },
+    "2": {
+      "alias": "",
+      "actions": [],
+      "checked": false
+    },
+    "3": {
+      "alias": "",
+      "actions": [],
+      "checked": false
+    },
+    "4": {
+      "alias": "",
+      "actions": [],
+      "checked": false
+    },
+    "5": {
+      "alias": "",
+      "actions": [],
+      "checked": false
+    },
+    "6": {
+      "alias": "",
+      "actions": [],
+      "checked": false
+    },
+    "7": {
+      "alias": "",
+      "actions": [],
+      "checked": false
+    },
+    "8": {
+      "alias": "",
+      "actions": [],
+      "checked": false
+    },
+    "9": {
+      "alias": "",
+      "actions": [],
+      "checked": false
+    },
+    "10": {
+      "alias": "",
+      "actions": [],
+      "checked": false
+    }
+  },
+  "settings": {
+    "min_action_delay": 1.5,
+    "max_action_delay": 3.5,
+    "min_profile_delay": 2.0,
+    "max_profile_delay": 5.0
+  }
+}
