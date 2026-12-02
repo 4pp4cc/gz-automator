@@ -1,3 +1,4 @@
+import ctypes
 import json
 import random
 import re
@@ -26,6 +27,13 @@ DEFAULT_SETTINGS = {
 
 CONTROL_KEYS = {"f5", "f6", "f7", "f8", "f9"}
 pydirectinput.PAUSE = 0.03
+
+
+def has_admin_rights():
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except (AttributeError, OSError):
+        return False
 
 
 class ClickBot:
@@ -84,6 +92,9 @@ class ClickBot:
         keyboard.add_hotkey("f9", lambda: self.root.after(0, self.close_app))
 
         self.root.protocol("WM_DELETE_WINDOW", self.close_app)
+        self.limited_rights = not has_admin_rights()
+        if self.limited_rights:
+            self.log("NO ADMIN RIGHTS - Works limited!", "warning")
         self.log("Welcome to Gz Automator")
         self.log("Record mouse and/or keyboard.")
         self.log("Check profiles to run in sequence.")
@@ -92,6 +103,8 @@ class ClickBot:
         self.log("F5 delays | F8 start/stop")
         self.log("")
         self.log("Enjoy!")
+        if self.limited_rights:
+            self.log("NO ADMIN RIGHTS - Works limited!", "warning")
 
     # ------------------------------------------------------------------
     # Persistence / migration
@@ -241,7 +254,7 @@ class ClickBot:
         ).pack(pady=(0, 5))
 
         # ---------------- Profiles ----------------
-        profiles_box = ttk.LabelFrame(main, text="Profiles")
+        profiles_box = ttk.Frame(main)
         profiles_box.pack(fill="x", pady=(0, 4))
 
         profiles = ttk.Frame(profiles_box)
@@ -476,6 +489,7 @@ class ClickBot:
         self.action_list.configure(background=panel, foreground=fg,
                                    selectbackground="#476c9e", selectforeground="#ffffff")
         self.system_log.configure(background=panel, foreground=fg, insertbackground=fg)
+        self.system_log.tag_configure("warning", foreground="#ff5c5c" if dark else "#c00000")
         self.input_entry.configure(background=panel, foreground=fg, insertbackground=fg,
                                    selectbackground="#476c9e", selectforeground="#ffffff")
         self.action_menu.configure(background=panel, foreground=fg,
@@ -687,13 +701,14 @@ class ClickBot:
 
         return t
 
-    def log(self, text):
-        text = self._compact_system_text(text)
+    def log(self, text, tag=None):
+        if tag != "warning":
+            text = self._compact_system_text(text)
 
         def write():
             self.system_log.configure(state="normal")
             # Real newline, not the visible characters "\\n".
-            self.system_log.insert(tk.END, text + "\n")
+            self.system_log.insert(tk.END, text + "\n", (tag,) if tag else ())
             self.system_log.see(tk.END)
             self.system_log.configure(state="disabled")
 
