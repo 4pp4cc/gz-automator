@@ -25,7 +25,7 @@ DEFAULT_SETTINGS = {
     "max_profile_delay": 5.0,
 }
 
-CONTROL_KEYS = {"f5", "f6", "f7", "f8", "f9"}
+CONTROL_KEYS = {"f5", "f6", "f7", "f8", "f9", "end"}
 pydirectinput.PAUSE = 0.03
 
 
@@ -57,6 +57,8 @@ class ClickBot:
 
         self.recording = False
         self.running = False
+        self.paused = False
+        self.playback_generation = 0
         self.clear_mode = False
         self.exit_program = False
 
@@ -89,7 +91,8 @@ class ClickBot:
         keyboard.add_hotkey("f6", lambda: self.root.after(0, self.start_recording_flow))
         keyboard.add_hotkey("f7", lambda: self.root.after(0, self.stop_recording))
         keyboard.add_hotkey("f8", lambda: self.root.after(0, self.toggle_running))
-        keyboard.add_hotkey("f9", lambda: self.root.after(0, self.close_app))
+        keyboard.add_hotkey("f9", lambda: self.root.after(0, self.stop_playback))
+        keyboard.add_hotkey("end", lambda: self.root.after(0, self.close_app))
 
         self.root.protocol("WM_DELETE_WINDOW", self.close_app)
         self.limited_rights = not has_admin_rights()
@@ -100,7 +103,7 @@ class ClickBot:
         self.log("Check profiles to run in sequence.")
         self.log("")
         self.log("F6 record | F7 save/name")
-        self.log("F5 delays | F8 start/stop")
+        self.log("F5 delays | F8 start/pause | F9 reset | End exit")
         self.log("")
         self.log("Enjoy!")
         if self.limited_rights:
@@ -249,7 +252,7 @@ class ClickBot:
 
         ttk.Label(
             main,
-            text="F5 Delays   F6 Record   F7 Stop   F8 Start/Stop   F9 Exit",
+            text="F5 Delays   F6 Record   F7 Stop   F8 Start/Pause   F9 Reset   End Exit",
             font=("Segoe UI", 8),
         ).pack(pady=(0, 5))
 
@@ -330,7 +333,7 @@ class ClickBot:
 
         self.start_button = ttk.Button(
             controls,
-            text="Start / Stop (F8)",
+            text="Start / Pause (F8)",
             command=self.toggle_running,
         )
         self.start_button.pack(side="left", padx=(0, 4))
@@ -535,6 +538,8 @@ class ClickBot:
                 data = self.slots[str(self.running_slot)]
                 run_name = data["alias"] or f"S{self.running_slot}"
             state = f"RUN {run_name}" if run_name else "RUN"
+        elif self.paused:
+            state = "PAUSED"
         else:
             state = "IDLE"
 
@@ -764,6 +769,8 @@ class ClickBot:
             return
 
         self.running = False
+        self.paused = False
+        self.playback_generation += 1
         self.running_slot = None
         self.recording = False
         self.current_actions = [dict(a) for a in data["actions"]]
@@ -774,6 +781,8 @@ class ClickBot:
 
     def toggle_clear_mode(self):
         self.running = False
+        self.paused = False
+        self.playback_generation += 1
         self.running_slot = None
         self.clear_mode = not self.clear_mode
         self.refresh_ui()
@@ -840,6 +849,8 @@ class ClickBot:
             return
 
         self.running = False
+        self.paused = False
+        self.playback_generation += 1
         self.running_slot = None
         self.clear_mode = False
         self.record_mode_changed()
@@ -1104,6 +1115,8 @@ class ClickBot:
 
     def start_delay_input(self):
         self.running = False
+        self.paused = False
+        self.playback_generation += 1
         self.running_slot = None
         self._delay_values = {}
         self.ask_input(
@@ -1184,29 +1197,32 @@ class ClickBot:
             and self.slots[str(slot)]["actions"]
         ]
 
+    def stop_playback(self):
+        self.running = False
+        self.paused = False
+        self.playback_generation += 1
+        self.running_slot = None
+        self.log("Stopped. F8 restarts from profile 1 (checked profiles only).")
+        self.refresh_ui()
+
     def toggle_running(self):
         self.clear_mode = False
-
         if self.recording:
             self.log("Finish recording with F7 first.")
             return
-
         if self.running:
             self.running = False
-            self.running_slot = None
-            self.log("Stopped.")
+            self.paused = True
+            self.log("Paused. F8 resumes; F9 resets.")
             self.refresh_ui()
             return
-
-        selected = self.get_selected_runnable_slots()
-        if not selected:
+        if not self.get_selected_runnable_slots():
             self.log("Check at least one saved profile first.")
             return
-
+        resuming = self.paused
+        self.paused = False
         self.running = True
-        self.log("Started queue: " + " > ".join(
-            self.slots[str(s)]["alias"] or f"S{s}" for s in selected
-        ))
+        self.log("Resumed." if resuming else "Started queue from first checked profile.")
         self.refresh_ui()
 
     def play_action(self, action):
@@ -1229,63 +1245,59 @@ class ClickBot:
                 # Fallback for keys pydirectinput doesn't know.
                 keyboard.press_and_release(key)
 
-    def interruptible_sleep(self, seconds):
-        end = time.time() + seconds
-        while time.time() < end:
-            if not self.running or self.exit_program:
+    def wait_for_playback(self, generation):
+        while not self.exit_program and generation == self.playback_generation:
+            if self.running:
+                return True
+            if not self.paused:
                 return False
-            time.sleep(min(0.05, max(0.0, end - time.time())))
-        return True
+            time.sleep(0.02)
+        return False
+
+    def interruptible_sleep(self, seconds, generation=None):
+        if generation is None:
+            generation = self.playback_generation
+        remaining = seconds
+        while remaining > 0:
+            if not self.wait_for_playback(generation):
+                return False
+            started = time.monotonic()
+            time.sleep(min(0.02, remaining))
+            remaining -= time.monotonic() - started
+        return self.wait_for_playback(generation)
 
     def playback_loop(self):
         while not self.exit_program:
             if not self.running:
-                time.sleep(0.05)
+                time.sleep(0.02)
                 continue
-
+            generation = self.playback_generation
             selected = self.get_selected_runnable_slots()
             if not selected:
                 self.running = False
+                self.paused = False
                 self.running_slot = None
                 self.root.after(0, self.refresh_ui)
                 continue
-
             for slot in selected:
-                if not self.running or self.exit_program:
+                if not self.wait_for_playback(generation):
                     break
-
                 self.running_slot = slot
                 self.root.after(0, self.refresh_ui)
-
                 actions = [dict(a) for a in self.slots[str(slot)]["actions"]]
-                self.log(
-                    f"Run {self.slots[str(slot)]['alias'] or f'S{slot}'} "
-                    f"({len(actions)} actions)"
-                )
-
+                self.log(f"Run {self.slots[str(slot)]['alias'] or f'S{slot}'} ({len(actions)} actions)")
                 for action in actions:
-                    if not self.running or self.exit_program:
+                    if not self.wait_for_playback(generation):
                         break
-
                     self.play_action(action)
-
-                    delay = random.uniform(
-                        self.settings["min_action_delay"],
-                        self.settings["max_action_delay"],
-                    )
-                    if not self.interruptible_sleep(delay):
+                    delay = random.uniform(self.settings["min_action_delay"], self.settings["max_action_delay"])
+                    if not self.interruptible_sleep(delay, generation):
                         break
-
-                if not self.running or self.exit_program:
+                if not self.wait_for_playback(generation):
                     break
-
-                delay = random.uniform(
-                    self.settings["min_profile_delay"],
-                    self.settings["max_profile_delay"],
-                )
-                if not self.interruptible_sleep(delay):
+                delay = random.uniform(self.settings["min_profile_delay"], self.settings["max_profile_delay"])
+                if not self.interruptible_sleep(delay, generation):
                     break
-
         self.running_slot = None
 
     # ------------------------------------------------------------------
