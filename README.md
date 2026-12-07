@@ -18,12 +18,12 @@ your personal recorded actions are never part of this repository.
 
 ## Controls
 
-- F5: configure delays.
-- F6: record; choose a profile slot.
-- F7: stop recording and name the profile (1–4 characters).
-- F8: start/pause playback of checked profiles; resume continues where paused.
-- F9: stop and reset the queue. The next F8 starts from profile 1, skipping unchecked or empty profiles.
-- End: safety exit; shuts down the clicker.
+- F5: Record / Stop recording; the button label follows the recording state.
+- F6: Start / Pause / Resume; the button label follows the playback state. A fresh start begins at profile 1, skipping unchecked or empty profiles; resume continues where paused.
+- F7: change overall action and profile delays.
+- F8: Restart; reset playback and immediately start from profile 1 in one press, skipping unchecked or empty profiles.
+- END: emergency exit; shuts down the clicker.
+- Clear profile has no hotkey, to prevent accidental deletion.
 - Record and Stop share one button. The Stop click is excluded from recordings.
 - Profile numbers appear beside their checkboxes.
 - The top-right moon/sun checkbox toggles dark/light mode and remembers the choice.
