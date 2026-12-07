@@ -25,7 +25,7 @@ DEFAULT_SETTINGS = {
     "max_profile_delay": 5.0,
 }
 
-CONTROL_KEYS = {"f5", "f6", "f7", "f8", "f9", "end"}
+CONTROL_KEYS = {"f5", "f6", "f7", "f8", "end"}
 pydirectinput.PAUSE = 0.03
 
 
@@ -87,11 +87,10 @@ class ClickBot:
         threading.Thread(target=self.playback_loop, daemon=True).start()
 
         # Global hotkeys.
-        keyboard.add_hotkey("f5", lambda: self.root.after(0, self.start_delay_input))
-        keyboard.add_hotkey("f6", lambda: self.root.after(0, self.start_recording_flow))
-        keyboard.add_hotkey("f7", lambda: self.root.after(0, self.stop_recording))
-        keyboard.add_hotkey("f8", lambda: self.root.after(0, self.toggle_running))
-        keyboard.add_hotkey("f9", lambda: self.root.after(0, self.stop_playback))
+        keyboard.add_hotkey("f5", lambda: self.root.after(0, self.toggle_recording))
+        keyboard.add_hotkey("f6", lambda: self.root.after(0, self.toggle_running))
+        keyboard.add_hotkey("f7", lambda: self.root.after(0, self.start_delay_input))
+        keyboard.add_hotkey("f8", lambda: self.root.after(0, self.restart_playback))
         keyboard.add_hotkey("end", lambda: self.root.after(0, self.close_app))
 
         self.root.protocol("WM_DELETE_WINDOW", self.close_app)
@@ -102,8 +101,8 @@ class ClickBot:
         self.log("Record mouse and/or keyboard.")
         self.log("Check profiles to run in sequence.")
         self.log("")
-        self.log("F6 record | F7 save/name")
-        self.log("F5 delays | F8 start/pause | F9 reset | End exit")
+        self.log("F5 record/stop | F6 start/pause/resume")
+        self.log("F7 delays | F8 restart | END exit")
         self.log("")
         self.log("Enjoy!")
         if self.limited_rights:
@@ -252,7 +251,7 @@ class ClickBot:
 
         ttk.Label(
             main,
-            text="F5 Delays   F6 Record   F7 Stop   F8 Start/Pause   F9 Reset   End Exit",
+            text="F5 Record/Stop   F6 Start/Pause   F7 Delays   F8 Restart   END Exit",
             font=("Segoe UI", 8),
         ).pack(pady=(0, 5))
 
@@ -302,7 +301,7 @@ class ClickBot:
 
         self.record_button = ttk.Button(
             controls,
-            text="Record (F6)",
+            text="Record (F5)",
             command=self.toggle_recording,
         )
         self.record_button.pack(side="left", padx=(0, 4))
@@ -333,12 +332,12 @@ class ClickBot:
 
         self.start_button = ttk.Button(
             controls,
-            text="Start / Pause (F8)",
+            text="Start (F6)",
             command=self.toggle_running,
         )
         self.start_button.pack(side="left", padx=(0, 4))
 
-        # Spacer before Clear profile, exactly like the sketch.
+        # Profile clearing deliberately has no global hotkey.
         ttk.Frame(controls).pack(side="left", expand=True)
 
         self.clear_button = ttk.Button(
@@ -354,9 +353,12 @@ class ClickBot:
 
         ttk.Button(
             delay_row,
-            text="Delays (F5)",
+            text="Delays (F7)",
             command=self.start_delay_input,
         ).pack(side="left", padx=(0, 7))
+
+        ttk.Button(delay_row, text="Restart (F8)",
+                   command=self.restart_playback).pack(side="right", padx=(4, 0))
 
         self.delay_var = tk.StringVar()
         ttk.Label(
@@ -559,8 +561,11 @@ class ClickBot:
         )
 
         self.record_button.configure(
-            text="Stop (F7)" if self.recording else "Record (F6)",
+            text="Stop (F5)" if self.recording else "Record (F5)",
             state="normal",
+        )
+        self.start_button.configure(
+            text="Pause (F6)" if self.running else "Resume (F6)" if self.paused else "Start (F6)"
         )
         self.update_record_button_bounds()
         self.clear_button.configure(
@@ -606,7 +611,7 @@ class ClickBot:
         if t.startswith("At least one recording type"):
             return "Select Mouse/Keyboard"
         if t.startswith("Already recording"):
-            return "REC active - F7"
+            return "REC active - F5"
         if t.startswith("Record into slot"):
             return f"Slot 1-{PROFILE_COUNT}?"
         if t.startswith("Invalid slot"):
@@ -619,9 +624,9 @@ class ClickBot:
         if t == "Recording cancelled.":
             return "REC cancelled"
 
-        m = re.match(r"Recording slot (\d+): (.+?)\. Press F7 to finish\.", t)
+        m = re.match(r"Recording slot (\d+): (.+?)\. Press F5 to finish\.", t)
         if m:
-            return f"REC S{m.group(1)} {m.group(2).replace(' + ', '+')} - F7"
+            return f"REC S{m.group(1)} {m.group(2).replace(' + ', '+')} - F5"
 
         if t.startswith("Recording stopped: no actions"):
             return "REC empty"
@@ -691,8 +696,8 @@ class ClickBot:
             return "Delays saved"
 
         # Run.
-        if t == "Finish recording with F7 first.":
-            return "F7 first"
+        if t == "Finish recording with F5 first.":
+            return "F5 first"
         if t == "Stopped.":
             return "STOP"
         if t.startswith("Check at least one saved profile"):
@@ -765,7 +770,7 @@ class ClickBot:
 
         data = self.slots[str(slot)]
         if not data["actions"]:
-            self.log(f"Slot {slot} is empty. Use F6 to record it.")
+            self.log(f"Slot {slot} is empty. Use F5 to record it.")
             return
 
         self.running = False
@@ -845,7 +850,7 @@ class ClickBot:
 
     def start_recording_flow(self):
         if self.recording:
-            self.log("Already recording. Finish with F7.")
+            self.log("Already recording. Finish with F5.")
             return
 
         self.running = False
@@ -899,7 +904,7 @@ class ClickBot:
             modes.append("mouse")
         if self.record_keyboard:
             modes.append("keyboard")
-        self.log(f"Recording slot {slot}: {' + '.join(modes)}. Press F7 to finish.")
+        self.log(f"Recording slot {slot}: {' + '.join(modes)}. Press F5 to finish.")
         self.refresh_ui()
 
     def stop_recording(self):
@@ -1202,18 +1207,28 @@ class ClickBot:
         self.paused = False
         self.playback_generation += 1
         self.running_slot = None
-        self.log("Stopped. F8 restarts from profile 1 (checked profiles only).")
+        self.log("Stopped. F6 restarts from profile 1 (checked profiles only).")
         self.refresh_ui()
+
+    def restart_playback(self):
+        if self.recording:
+            self.log("Finish recording with F5 first.")
+            return
+        self.running = False
+        self.paused = False
+        self.playback_generation += 1
+        self.running_slot = None
+        self.toggle_running()
 
     def toggle_running(self):
         self.clear_mode = False
         if self.recording:
-            self.log("Finish recording with F7 first.")
+            self.log("Finish recording with F5 first.")
             return
         if self.running:
             self.running = False
             self.paused = True
-            self.log("Paused. F8 resumes; F9 resets.")
+            self.log("Paused. F6 resumes; F8 resets.")
             self.refresh_ui()
             return
         if not self.get_selected_runnable_slots():
